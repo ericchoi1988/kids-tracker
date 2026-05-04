@@ -19,6 +19,7 @@ export function recordToEvent(r) {
     content: r.content,
     category: r.category,
     occurredAt: r.occurredAt,
+    endTime: r.endTime || null,
     subject: {
       id: r.child?.id,
       name: r.child?.name || '',
@@ -46,6 +47,7 @@ export function scheduleToEvent(s) {
     content: s.content,
     category: s.category,
     occurredAt: s.occurredAt,
+    endTime: s.endTime || null,
     subject: {
       id: s.user?.id,
       name: s.user?.displayName || '',

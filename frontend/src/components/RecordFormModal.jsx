@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Save, Baby, User as UserIcon } from 'lucide-react';
+import { Save, Baby, User as UserIcon, Clock, Repeat } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { CATEGORIES } from '../lib/categories.js';
 import { useCurrentUser } from '../lib/UserContext.jsx';
@@ -13,6 +13,13 @@ const PARENT_CATEGORIES = [
   { value: '其他', emoji: '✨', color: '#F5E1FF' },
 ];
 
+const REPEAT_OPTIONS = [
+  { value: '', label: '不重複', emoji: '✕' },
+  { value: 'weekly', label: '每週', emoji: '📅' },
+  { value: 'monthly', label: '每月', emoji: '🗓️' },
+  { value: 'yearly', label: '每年', emoji: '🔁' },
+];
+
 function toLocalInput(date) {
   const d = new Date(date);
   const off = d.getTimezoneOffset();
@@ -20,24 +27,27 @@ function toLocalInput(date) {
   return local.toISOString().slice(0, 16);
 }
 
+// 從 datetime-local 值取出 HH:MM
+function extractTime(datetimeLocal) {
+  return datetimeLocal ? datetimeLocal.slice(11, 16) : '';
+}
+
 export default function RecordFormModal({
   children,
   users,
   activeChildId,
   editing,
-  editingKind, // 'record' | 'schedule' | null
+  editingKind,
   defaultKind = 'record',
-  defaultDate, // optional Date 物件，用於從月曆/週曆指定日期建立
+  defaultDate,
   onClose,
   onSave,
 }) {
   const me = useCurrentUser();
   const isAdmin = me?.role === 'admin';
 
-  // 表單模式：record（小朋友紀錄）或 schedule（家長行程）
   const [kind, setKind] = useState(editingKind || defaultKind);
 
-  // 共用欄位
   const initialDate = editing?.occurredAt
     ? toLocalInput(editing.occurredAt)
     : defaultDate
@@ -45,12 +55,15 @@ export default function RecordFormModal({
     : toLocalInput(new Date());
 
   const [occurredAt, setOccurredAt] = useState(initialDate);
+  // endTime: HH:MM string or ''
+  const [endTime, setEndTime] = useState(editing?.endTime || '');
+  const [useTimeRange, setUseTimeRange] = useState(!!editing?.endTime);
   const [title, setTitle] = useState(editing?.title || '');
   const [content, setContent] = useState(editing?.content || '');
+  const [repeatRule, setRepeatRule] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // record 專屬
   const [childId, setChildId] = useState(
     editing?.childId ||
       (Array.isArray(activeChildId)
@@ -64,7 +77,6 @@ export default function RecordFormModal({
     (editingKind === 'record' && editing?.category) || '活動'
   );
 
-  // schedule 專屬
   const [scheduleUserId, setScheduleUserId] = useState(
     editing?.userId || me?.id || ''
   );
@@ -72,7 +84,10 @@ export default function RecordFormModal({
     (editingKind === 'schedule' && editing?.category) || '家長行程'
   );
 
-  const lockedKind = !!editingKind; // 編輯時不能改類型
+  const lockedKind = !!editingKind;
+
+  // 計算時間顯示的開始時間
+  const startTimeDisplay = extractTime(occurredAt);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -81,8 +96,20 @@ export default function RecordFormModal({
       setError('請輸入標題');
       return;
     }
+    // 驗證結束時間必須晚於開始時間
+    if (useTimeRange && endTime) {
+      if (endTime <= startTimeDisplay) {
+        setError('結束時間必須晚於開始時間');
+        return;
+      }
+    }
     setSaving(true);
     try {
+      const extraFields = {
+        endTime: useTimeRange && endTime ? endTime : null,
+        repeatRule: repeatRule || undefined,
+      };
+
       if (kind === 'record') {
         if (!childId) {
           setError('請選擇寶貝');
@@ -95,6 +122,7 @@ export default function RecordFormModal({
           title: title.trim(),
           content,
           category: recordCategory,
+          ...extraFields,
         });
       } else {
         await onSave('schedule', {
@@ -103,6 +131,7 @@ export default function RecordFormModal({
           title: title.trim(),
           content,
           category: scheduleCategory,
+          ...extraFields,
         });
       }
     } catch (err) {
@@ -117,6 +146,10 @@ export default function RecordFormModal({
       ? '✏️ 編輯家長行程'
       : '✏️ 編輯紀錄'
     : '✨ 新增';
+
+  const repeatSummary = repeatRule
+    ? `（${REPEAT_OPTIONS.find((o) => o.value === repeatRule)?.label}重複）`
+    : '';
 
   return (
     <Modal title={titleText} onClose={onClose} size="md">
@@ -198,16 +231,60 @@ export default function RecordFormModal({
           </div>
         )}
 
-        {/* 日期 */}
+        {/* 日期與時間範圍 */}
         <div>
-          <label className="block text-sm font-semibold mb-1.5 ml-1">日期與時間</label>
-          <input
-            type="datetime-local"
-            className="input"
-            value={occurredAt}
-            onChange={(e) => setOccurredAt(e.target.value)}
-            required
-          />
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-sm font-semibold ml-1">日期與時間</label>
+            <button
+              type="button"
+              onClick={() => {
+                setUseTimeRange((v) => !v);
+                if (useTimeRange) setEndTime('');
+              }}
+              className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border transition ${
+                useTimeRange
+                  ? 'border-coral bg-coral/10 text-coral'
+                  : 'border-deepblue/20 bg-white/60 text-deepblue/60 hover:border-deepblue/40'
+              }`}
+            >
+              <Clock className="w-3 h-3" />
+              {useTimeRange ? '取消時間範圍' : '設定時間範圍'}
+            </button>
+          </div>
+
+          {useTimeRange ? (
+            <div className="flex items-center gap-2">
+              <input
+                type="datetime-local"
+                className="input flex-1"
+                value={occurredAt}
+                onChange={(e) => setOccurredAt(e.target.value)}
+                required
+              />
+              <span className="text-deepblue/50 font-bold shrink-0">—</span>
+              <input
+                type="time"
+                className="input w-32 shrink-0"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                placeholder="結束時間"
+              />
+            </div>
+          ) : (
+            <input
+              type="datetime-local"
+              className="input"
+              value={occurredAt}
+              onChange={(e) => setOccurredAt(e.target.value)}
+              required
+            />
+          )}
+
+          {useTimeRange && startTimeDisplay && endTime && (
+            <p className="text-xs text-deepblue/50 mt-1.5 ml-1">
+              🕐 {startTimeDisplay} — {endTime}
+            </p>
+          )}
         </div>
 
         {/* 分類 */}
@@ -251,12 +328,44 @@ export default function RecordFormModal({
         <div>
           <label className="block text-sm font-semibold mb-1.5 ml-1">詳細內容</label>
           <textarea
-            className="input min-h-[100px] resize-y"
+            className="input min-h-[80px] resize-y"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="可選填，記下更多細節..."
           />
         </div>
+
+        {/* 重複設定（僅新增時顯示） */}
+        {!editing && (
+          <div>
+            <label className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 ml-1">
+              <Repeat className="w-4 h-4" /> 重複
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {REPEAT_OPTIONS.map((opt) => (
+                <button
+                  type="button"
+                  key={opt.value}
+                  onClick={() => setRepeatRule(opt.value)}
+                  className={`px-3 py-1.5 rounded-full border-2 flex items-center gap-1 text-sm font-semibold transition ${
+                    repeatRule === opt.value
+                      ? 'border-deepblue bg-lavender/40'
+                      : 'border-white bg-white/60'
+                  }`}
+                >
+                  <span>{opt.emoji}</span> {opt.label}
+                </button>
+              ))}
+            </div>
+            {repeatRule && (
+              <p className="text-xs text-deepblue/50 mt-1.5 ml-1">
+                {repeatRule === 'weekly' && '📅 將自動建立未來 52 週的紀錄'}
+                {repeatRule === 'monthly' && '🗓️ 將自動建立未來 12 個月的紀錄'}
+                {repeatRule === 'yearly' && '🔁 將自動建立未來 5 年的紀錄'}
+              </p>
+            )}
+          </div>
+        )}
 
         {error && (
           <div className="bg-coral/10 border-2 border-coral/30 text-coral px-4 py-2 rounded-2xl text-sm font-semibold">
@@ -273,7 +382,8 @@ export default function RecordFormModal({
             className="btn-primary flex items-center gap-1.5"
             disabled={saving || (kind === 'record' && !childId)}
           >
-            <Save className="w-4 h-4" /> {saving ? '儲存中...' : '儲存'}
+            <Save className="w-4 h-4" />
+            {saving ? '儲存中...' : repeatRule ? `儲存${repeatSummary}` : '儲存'}
           </button>
         </div>
       </form>

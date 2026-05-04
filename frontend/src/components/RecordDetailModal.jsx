@@ -91,6 +91,9 @@ export default function RecordDetailModal({ item, kind, onClose, onEdit, onDelet
             </div>
             <div className="text-sm text-deepblue/60 mt-1">
               {fmtDateTime(item.occurredAt)}
+              {item.endTime && (
+                <span className="text-deepblue/50"> — {item.endTime}</span>
+              )}
               {' · '}
               {subjectName}
               {creator && (
