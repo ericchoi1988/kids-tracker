@@ -1,9 +1,45 @@
-import { useMemo, useState } from 'react';
-import { Copy, Pencil, Trash2, CheckSquare, Square, Search, History, MessageCircle } from 'lucide-react';
-import { format, startOfDay } from 'date-fns';
+import { useEffect, useMemo, useState } from 'react';
+import { Copy, Pencil, Trash2, CheckSquare, Square, Search, History, MessageCircle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { startOfDay } from 'date-fns';
 import { getCategoryStyle, CATEGORIES, PARENT_CATEGORIES } from '../lib/categories.js';
+import { fmtDateTime } from '../lib/dateFormat.js';
 
-const ALL_CATS = [...CATEGORIES, ...PARENT_CATEGORIES];
+// 去重（教會、其他 在兩組都有）
+const ALL_CATS = (() => {
+  const seen = new Set();
+  return [...CATEGORIES, ...PARENT_CATEGORIES].filter((c) => {
+    if (seen.has(c.value)) return false;
+    seen.add(c.value);
+    return true;
+  });
+})();
+const PAGE_SIZE = 30;
+
+/** 產生分頁按鈕陣列：包含 1, 當前頁附近, 最後一頁，多餘以 '…' 表示 */
+function buildPageList(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages = new Set([1, total, current, current - 1, current + 1]);
+  // 開頭/結尾 + 1
+  if (current <= 3) {
+    pages.add(2);
+    pages.add(3);
+    pages.add(4);
+  }
+  if (current >= total - 2) {
+    pages.add(total - 1);
+    pages.add(total - 2);
+    pages.add(total - 3);
+  }
+  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const result = [];
+  for (let i = 0; i < sorted.length; i++) {
+    result.push(sorted[i]);
+    if (i < sorted.length - 1 && sorted[i + 1] - sorted[i] > 1) {
+      result.push('…');
+    }
+  }
+  return result;
+}
 
 export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
   const [selected, setSelected] = useState(new Set());
@@ -12,6 +48,7 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
   const [filterKind, setFilterKind] = useState('all'); // all | record | schedule
   const [showPast, setShowPast] = useState(false);
   const [copyHint, setCopyHint] = useState('');
+  const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     const todayStart = startOfDay(new Date()).getTime();
@@ -41,6 +78,23 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
       });
   }, [events, search, filterCategory, filterKind, showPast]);
 
+  // 篩選變更時重設頁碼
+  useEffect(() => {
+    setPage(1);
+  }, [search, filterCategory, filterKind, showPast]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+
+  // 修正：若 filtered 縮短後 page 超過總頁數，自動降回
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const paginated = useMemo(
+    () => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filtered, page]
+  );
+
   function toggleOne(id) {
     setSelected((prev) => {
       const n = new Set(prev);
@@ -50,12 +104,18 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
     });
   }
 
-  function toggleAll() {
-    if (selected.size === filtered.length) {
-      setSelected(new Set());
-    } else {
-      setSelected(new Set(filtered.map((e) => `${e.kind}:${e.id}`)));
-    }
+  function toggleAllOnPage() {
+    const pageKeys = paginated.map((e) => `${e.kind}:${e.id}`);
+    const allOnPageSelected = pageKeys.length > 0 && pageKeys.every((k) => selected.has(k));
+    setSelected((prev) => {
+      const n = new Set(prev);
+      if (allOnPageSelected) {
+        pageKeys.forEach((k) => n.delete(k));
+      } else {
+        pageKeys.forEach((k) => n.add(k));
+      }
+      return n;
+    });
   }
 
   function copySelected() {
@@ -66,7 +126,7 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
       return;
     }
     const lines = target.map((e) => {
-      const dt = format(new Date(e.occurredAt), 'yyyy-MM-dd HH:mm');
+      const dt = fmtDateTime(e.occurredAt);
       const kindLabel = e.kind === 'schedule' ? '【家長】' : '';
       const subj = e.subject?.name || '';
       const head = `${dt}｜${kindLabel}${subj}｜${e.category}｜${e.title}`;
@@ -85,7 +145,10 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
     );
   }
 
-  const allSelected = filtered.length > 0 && selected.size === filtered.length;
+  const pageKeys = paginated.map((e) => `${e.kind}:${e.id}`);
+  const allOnPageSelected = pageKeys.length > 0 && pageKeys.every((k) => selected.has(k));
+
+  const pageList = buildPageList(page, totalPages);
 
   return (
     <div className="space-y-3">
@@ -135,15 +198,15 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
           {showPast ? '顯示全部' : '只看未來'}
         </button>
 
-        <button onClick={toggleAll} className="btn-ghost flex items-center gap-1">
-          {allSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
-          {allSelected ? '取消全選' : '全選'}
+        <button onClick={toggleAllOnPage} className="btn-ghost flex items-center gap-1" title="全選本頁">
+          {allOnPageSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+          {allOnPageSelected ? '取消本頁' : '全選本頁'}
         </button>
 
         <button
           onClick={copySelected}
           className="btn-primary flex items-center gap-1.5"
-          disabled={filtered.length === 0}
+          disabled={selected.size === 0}
         >
           <Copy className="w-4 h-4" /> 複製到剪貼簿（{selected.size}）
         </button>
@@ -152,6 +215,23 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
       {copyHint && (
         <div className="bg-sky/30 text-deepblue px-4 py-2 rounded-2xl text-center text-sm font-semibold">
           {copyHint}
+        </div>
+      )}
+
+      {/* 統計列 */}
+      {filtered.length > 0 && (
+        <div className="text-xs text-deepblue/60 px-2 flex flex-wrap items-center gap-2">
+          <span>
+            共 <strong className="text-deepblue">{filtered.length}</strong> 則
+            {totalPages > 1 && (
+              <>
+                ・第 <strong className="text-deepblue">{page}</strong> /{' '}
+                <strong className="text-deepblue">{totalPages}</strong> 頁
+                ・顯示第 <strong>{(page - 1) * PAGE_SIZE + 1}</strong>–
+                <strong>{Math.min(page * PAGE_SIZE, filtered.length)}</strong> 筆
+              </>
+            )}
+          </span>
         </div>
       )}
 
@@ -166,7 +246,7 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
         </div>
       ) : (
         <div className="space-y-2">
-          {filtered.map((e) => {
+          {paginated.map((e) => {
             const cat = getCategoryStyle(e.category);
             const key = `${e.kind}:${e.id}`;
             const isSel = selected.has(key);
@@ -208,7 +288,7 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
                     )}
                   </div>
                   <div className="text-xs text-deepblue/60 mt-1 flex items-center gap-1.5 flex-wrap">
-                    <span>{format(new Date(e.occurredAt), 'yyyy-MM-dd HH:mm')}</span>
+                    <span>{fmtDateTime(e.occurredAt)}</span>
                     <span>·</span>
                     <span>{e.subject?.name}</span>
                     {e.creator && (
@@ -251,6 +331,51 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* 分頁列 */}
+      {totalPages > 1 && (
+        <div className="card flex items-center justify-center gap-1 flex-wrap">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className="btn-ghost flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+            title="上一頁"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            上一頁
+          </button>
+
+          {pageList.map((p, idx) =>
+            p === '…' ? (
+              <span key={`e-${idx}`} className="px-2 text-deepblue/40">
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                onClick={() => setPage(p)}
+                className={`min-w-[2.25rem] h-9 px-2 rounded-full font-bold text-sm transition ${
+                  p === page
+                    ? 'bg-coral text-white shadow-pop'
+                    : 'bg-white text-deepblue hover:bg-sky/30'
+                }`}
+              >
+                {p}
+              </button>
+            )
+          )}
+
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="btn-ghost flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+            title="下一頁"
+          >
+            下一頁
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       )}
     </div>

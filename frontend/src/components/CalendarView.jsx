@@ -15,6 +15,8 @@ import {
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { getCategoryStyle } from '../lib/categories.js';
+import { getHoliday } from '../lib/holidays.js';
+import { fmtDateFull, fmtTime, fmtMonthYear, fmtExportTag } from '../lib/dateFormat.js';
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -27,7 +29,6 @@ export default function CalendarView({ events, children, activeChildLabel, onSel
   const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 0 });
   const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
 
-  // 將 events 按日期分組
   const eventsByDate = useMemo(() => {
     const map = new Map();
     for (const e of events) {
@@ -59,7 +60,7 @@ export default function CalendarView({ events, children, activeChildLabel, onSel
     wb.creator = '小寶貝日誌';
     wb.created = new Date();
 
-    const ws = wb.addWorksheet(format(cursor, 'yyyy-MM'));
+    const ws = wb.addWorksheet(fmtExportTag(cursor));
     ws.columns = [
       { header: '日期', key: 'date', width: 12 },
       { header: '時間', key: 'time', width: 8 },
@@ -74,19 +75,15 @@ export default function CalendarView({ events, children, activeChildLabel, onSel
 
     const header = ws.getRow(1);
     header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    header.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF3D5A80' },
-    };
+    header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3D5A80' } };
     header.alignment = { vertical: 'middle', horizontal: 'center' };
     header.height = 24;
 
     monthEvents.forEach((e) => {
       const d = new Date(e.occurredAt);
       ws.addRow({
-        date: format(d, 'yyyy-MM-dd'),
-        time: format(d, 'HH:mm'),
+        date: fmtDateFull(d),
+        time: fmtTime(d),
         kind: e.kind === 'record' ? '小朋友紀錄' : '家長行程',
         subject: e.subject?.name || '',
         category: e.category,
@@ -105,7 +102,7 @@ export default function CalendarView({ events, children, activeChildLabel, onSel
     const buf = await wb.xlsx.writeBuffer();
     saveAs(
       new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-      `小寶貝日誌_${activeChildLabel || '全部'}_${format(cursor, 'yyyy-MM')}.xlsx`
+      `小寶貝日誌_${activeChildLabel || '全部'}_${fmtExportTag(cursor)}.xlsx`
     );
   }
 
@@ -114,24 +111,14 @@ export default function CalendarView({ events, children, activeChildLabel, onSel
       {/* 月份導覽 */}
       <div className="card flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setCursor(subMonths(cursor, 1))}
-            className="p-2 rounded-full hover:bg-white"
-          >
+          <button onClick={() => setCursor(subMonths(cursor, 1))} className="p-2 rounded-full hover:bg-white">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h2 className="text-2xl font-bold min-w-[10ch] text-center">
-            {format(cursor, 'yyyy 年 M 月')}
-          </h2>
-          <button
-            onClick={() => setCursor(addMonths(cursor, 1))}
-            className="p-2 rounded-full hover:bg-white"
-          >
+          <h2 className="text-2xl font-bold min-w-[10ch] text-center">{fmtMonthYear(cursor)}</h2>
+          <button onClick={() => setCursor(addMonths(cursor, 1))} className="p-2 rounded-full hover:bg-white">
             <ChevronRight className="w-5 h-5" />
           </button>
-          <button onClick={() => setCursor(new Date())} className="btn-ghost ml-2">
-            今天
-          </button>
+          <button onClick={() => setCursor(new Date())} className="btn-ghost ml-2">今天</button>
         </div>
 
         <div className="flex items-center gap-3">
@@ -142,18 +129,26 @@ export default function CalendarView({ events, children, activeChildLabel, onSel
         </div>
       </div>
 
+      {/* 假期圖例 */}
+      <div className="card py-2 px-3 flex items-center gap-4 flex-wrap text-xs text-deepblue/70">
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block w-3 h-3 rounded bg-rose-100 border border-rose-300" />
+          公眾假期
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-400" />
+          外傭假（法定假期）
+        </span>
+        <span className="text-deepblue/50">日期格式：DD/MM</span>
+      </div>
+
       {/* 月曆格 */}
       <div className="card p-3 sm:p-4">
         <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2">
           {WEEKDAYS.map((w, i) => (
-            <div
-              key={w}
-              className={`text-center text-sm font-bold py-1 ${
-                i === 0 ? 'text-coral' : i === 6 ? 'text-sky-600' : 'text-deepblue/70'
-              }`}
-            >
-              {w}
-            </div>
+            <div key={w} className={`text-center text-sm font-bold py-1 ${
+              i === 0 ? 'text-coral' : i === 6 ? 'text-sky-600' : 'text-deepblue/70'
+            }`}>{w}</div>
           ))}
         </div>
 
@@ -163,24 +158,50 @@ export default function CalendarView({ events, children, activeChildLabel, onSel
             const dayEvents = eventsByDate.get(key) || [];
             const inMonth = isSameMonth(day, cursor);
             const isToday = isSameDay(day, new Date());
+            const holiday = getHoliday(day);
+
+            // 背景色：法定（外傭假）= 琥珀色；公眾假期 = 玫紅
+            const bgClass = !inMonth
+              ? 'bg-white/30 opacity-60'
+              : holiday?.statutory
+              ? 'bg-amber-50'
+              : holiday
+              ? 'bg-rose-50'
+              : 'bg-white/80';
+
             return (
               <div
                 key={key}
                 onClick={(e) => {
-                  // 整個格子點擊 → 觸發 onSelectDate（用於建立新紀錄）
                   if (e.target === e.currentTarget) onSelectDate?.(day);
                 }}
-                className={`min-h-[90px] sm:min-h-[110px] p-1.5 sm:p-2 rounded-2xl text-left transition border-2 flex flex-col gap-1 cursor-pointer
-                  ${inMonth ? 'bg-white/80' : 'bg-white/30 opacity-60'}
+                className={`min-h-[90px] sm:min-h-[110px] p-1.5 sm:p-2 rounded-2xl text-left transition border-2 flex flex-col gap-1 cursor-pointer relative
+                  ${bgClass}
                   ${isToday ? 'border-coral shadow-pop' : 'border-white hover:border-deepblue/20'}`}
+                title={holiday ? `${holiday.name}${holiday.statutory ? '（外傭假）' : ''}` : ''}
               >
-                <div
-                  className={`text-sm font-bold pointer-events-none ${
-                    isToday ? 'text-coral' : 'text-deepblue/80'
-                  }`}
-                >
+                {/* 假期角標 */}
+                {holiday && (
+                  <span
+                    className={`absolute top-0.5 right-0.5 text-[9px] px-1 py-px rounded-full font-bold pointer-events-none ${
+                      holiday.statutory ? 'bg-amber-400 text-amber-900' : 'bg-rose-300 text-rose-900'
+                    }`}
+                  >
+                    {holiday.statutory ? '傭' : '假'}
+                  </span>
+                )}
+
+                <div className={`text-sm font-bold pointer-events-none ${
+                  isToday ? 'text-coral' : 'text-deepblue/80'
+                }`}>
                   {format(day, 'd')}
+                  {holiday && (
+                    <div className="text-[9px] font-semibold leading-tight text-deepblue/60 mt-0.5 truncate">
+                      {holiday.name}
+                    </div>
+                  )}
                 </div>
+
                 <div className="flex-1 space-y-0.5 overflow-hidden">
                   {dayEvents.slice(0, 5).map((ev) => {
                     const cat = getCategoryStyle(ev.category);

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { format } from 'date-fns';
 import { Pencil, Trash2, Send, MessageCircle, X as XIcon } from 'lucide-react';
 import Modal from './Modal.jsx';
 import api from '../lib/api.js';
 import { useCurrentUser } from '../lib/UserContext.jsx';
 import { getCategoryStyle } from '../lib/categories.js';
+import { fmtDateTime, fmtDateTimeShort } from '../lib/dateFormat.js';
 
 /**
  * item: record 或 parentSchedule（透過 kind 區分）
@@ -90,7 +90,7 @@ export default function RecordDetailModal({ item, kind, onClose, onEdit, onDelet
               </span>
             </div>
             <div className="text-sm text-deepblue/60 mt-1">
-              {format(new Date(item.occurredAt), 'yyyy-MM-dd HH:mm')}
+              {fmtDateTime(item.occurredAt)}
               {' · '}
               {subjectName}
               {creator && (
@@ -163,7 +163,7 @@ export default function RecordDetailModal({ item, kind, onClose, onEdit, onDelet
                         {c.user?.role === 'admin' && (
                           <span className="chip bg-coral/15 text-coral text-[10px] px-1.5">管理員</span>
                         )}
-                        <span>· {format(new Date(c.createdAt), 'M/d HH:mm')}</span>
+                        <span>· {fmtDateTimeShort(c.createdAt)}</span>
                       </div>
                       <div className="text-sm whitespace-pre-wrap mt-0.5">{c.content}</div>
                     </div>
