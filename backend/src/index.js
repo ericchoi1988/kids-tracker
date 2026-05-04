@@ -2,9 +2,13 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import authRoutes from './routes/auth.js';
+import usersRoutes from './routes/users.js';
 import childrenRoutes from './routes/children.js';
 import recordsRoutes from './routes/records.js';
+import parentSchedulesRoutes from './routes/parentSchedules.js';
+import commentsRoutes, { buildCommentRouter } from './routes/comments.js';
 import { authMiddleware } from './middleware/auth.js';
+import { ensureAdmin } from './lib/bootstrap.js';
 
 dotenv.config();
 
@@ -23,8 +27,13 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 
 // 受保護路由
+app.use('/api/users', authMiddleware, usersRoutes);
 app.use('/api/children', authMiddleware, childrenRoutes);
 app.use('/api/records', authMiddleware, recordsRoutes);
+app.use('/api/records/:id/comments', authMiddleware, buildCommentRouter({ entity: 'record' }));
+app.use('/api/parent-schedules', authMiddleware, parentSchedulesRoutes);
+app.use('/api/parent-schedules/:id/comments', authMiddleware, buildCommentRouter({ entity: 'schedule' }));
+app.use('/api/comments', authMiddleware, commentsRoutes);
 
 // 錯誤處理
 app.use((err, req, res, next) => {
@@ -34,6 +43,13 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🍼 Kids Tracker API listening on port ${PORT}`);
-});
+(async () => {
+  try {
+    await ensureAdmin();
+  } catch (e) {
+    console.error('初始化管理員失敗:', e);
+  }
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🍼 Kids Tracker API listening on port ${PORT}`);
+  });
+})();

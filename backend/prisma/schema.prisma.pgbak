@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  displayName  String
+  color        String   @default("#A6C8FF")
+  role         String   @default("parent") // admin | parent
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  records         Record[]         @relation("RecordCreator")
+  parentSchedules ParentSchedule[]
+  comments        Comment[]
+}
+
+model Child {
+  id        String   @id @default(cuid())
+  name      String
+  emoji     String   @default("👶")
+  color     String   @default("#FFB5B5")
+  birthday  DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  records   Record[]
+}
+
+model Record {
+  id          String   @id @default(cuid())
+  childId     String
+  child       Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  createdById String?
+  createdBy   User?    @relation("RecordCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  occurredAt  DateTime
+  title       String
+  content     String   @default("")
+  category    String   @default("活動")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  comments    Comment[]
+
+  @@index([childId])
+  @@index([occurredAt])
+}
+
+model ParentSchedule {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occurredAt DateTime
+  title      String
+  content    String   @default("")
+  category   String   @default("家長行程")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  comments   Comment[]
+
+  @@index([userId])
+  @@index([occurredAt])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordId   String?
+  record     Record?  @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  scheduleId String?
+  schedule   ParentSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([recordId])
+  @@index([scheduleId])
+  @@index([userId])
+}

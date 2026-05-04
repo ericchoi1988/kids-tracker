@@ -28,7 +28,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${DB_USER:-kidsapp}:${DB_PASSWORD:-changeme}@postgres:5432/${DB_NAME:-kidsdb}
-      APP_PASSWORD: ${APP_PASSWORD:-kids1234}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin1234}
+      ADMIN_DISPLAY_NAME: ${ADMIN_DISPLAY_NAME:-管理員}
       JWT_SECRET: ${JWT_SECRET:-please-change-this-secret-in-production}
       PORT: 4000
       NODE_ENV: production

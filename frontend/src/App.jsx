@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 import LoginPage from './pages/LoginPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import api from './lib/api.js';
+import { UserContext } from './lib/UserContext.jsx';
 
 export default function App() {
   const [authState, setAuthState] = useState('loading'); // loading | authed | guest
+  const [user, setUser] = useState(null);
 
   useEffect(() => {
     const token = localStorage.getItem('kt_token');
@@ -15,12 +17,26 @@ export default function App() {
     }
     api
       .get('/auth/verify')
-      .then(() => setAuthState('authed'))
+      .then((res) => {
+        setUser(res.data.user || null);
+        setAuthState('authed');
+      })
       .catch(() => {
         localStorage.removeItem('kt_token');
         setAuthState('guest');
       });
   }, []);
+
+  function handleLogin(u) {
+    setUser(u);
+    setAuthState('authed');
+  }
+
+  function handleLogout() {
+    localStorage.removeItem('kt_token');
+    setUser(null);
+    setAuthState('guest');
+  }
 
   if (authState === 'loading') {
     return (
@@ -31,27 +47,29 @@ export default function App() {
   }
 
   return (
-    <Routes>
-      <Route
-        path="/login"
-        element={
-          authState === 'authed' ? (
-            <Navigate to="/" replace />
-          ) : (
-            <LoginPage onLogin={() => setAuthState('authed')} />
-          )
-        }
-      />
-      <Route
-        path="/*"
-        element={
-          authState === 'authed' ? (
-            <HomePage onLogout={() => setAuthState('guest')} />
-          ) : (
-            <Navigate to="/login" replace />
-          )
-        }
-      />
-    </Routes>
+    <UserContext.Provider value={user}>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            authState === 'authed' ? (
+              <Navigate to="/" replace />
+            ) : (
+              <LoginPage onLogin={handleLogin} />
+            )
+          }
+        />
+        <Route
+          path="/*"
+          element={
+            authState === 'authed' ? (
+              <HomePage onLogout={handleLogout} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+      </Routes>
+    </UserContext.Provider>
   );
 }

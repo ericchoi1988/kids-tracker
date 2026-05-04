@@ -1,250 +1,175 @@
-# 🧸 小寶貝日誌 · Kids Tracker
+# 🧸 小寶貝日誌（Kids Tracker） v2
 
-一個簡約可愛的家庭日誌網頁，幫助家長記錄小朋友每天的生活點滴。
-適合多名小朋友 Profile 並存、月曆與列表兩種瀏覽方式、Excel 匯出、剪貼簿快速分享。
+一個給家長的小朋友每日紀錄與家庭協作網頁應用。
 
-> 全棧 Docker 化部署，一行指令啟動。
+> v2 升級重點：**多用戶帳密登入** + **管理員後台** + **小朋友多選查看** + **家長行程** + **留言溝通** + **週曆視圖**
 
 ---
 
 ## ✨ 功能
 
-| 類別 | 功能 |
-| --- | --- |
-| 🔐 認證 | 單一共用密碼登入（環境變數設定）+ JWT session |
-| 👶 寶貝 Profile | 新增、編輯、刪除小朋友，可選頭像 emoji 與代表色 |
-| 📝 紀錄管理 | 新增 / 編輯 / 刪除紀錄；分類（飲食、學習、健康、活動、情緒、睡眠、其他） |
-| 🛡 安全刪除 | 刪除紀錄與寶貝皆需二次確認 |
-| 📅 月曆 view | 月份切換、每日顯示前 5 筆紀錄、點擊日期看當日全部紀錄 |
-| 📊 Excel 匯出 | 一鍵匯出當月紀錄為 `.xlsx`（含日期、時間、寶貝、分類、標題、內容） |
-| 📋 列表 view | 詳細顯示全部紀錄、搜尋、分類過濾、多選後一鍵複製到剪貼簿 |
-| 🎨 設計 | 柔和粉彩配色、圓角卡片、Noto Sans TC + Quicksand 字體、繁體中文介面 |
+### 用戶與權限
+- **管理員 / 家長 兩種身份**
+- 管理員可新增、編輯、刪除用戶帳號
+- 系統至少保留一個管理員，且管理員不能刪除自己
+- 每位用戶有獨立帳密、顯示名稱、代表色
+
+### 小朋友 Profile
+- 自訂頭像、代表色、生日
+- **可獨立選擇單一或多位寶貝同時查看**
+- 「全部」「選 1 位」「選多位」三種模式
+
+### 紀錄
+- 7 種分類（飲食 / 學習 / 健康 / 活動 / 情緒 / 睡眠 / 其他）
+- 每則紀錄會記錄建立者
+- **刪除前會二次確認**
+
+### 家長行程
+- 家長可自行加入個人行程（家庭、工作、醫療等）
+- **所有人都看得到所有家長行程**（家庭共享）
+- 每位家長只能編輯／刪除自己加的（管理員可管理全部）
+- 行程與小朋友紀錄一同顯示在月曆 / 週曆 / 列表
+
+### 留言
+- 紀錄與家長行程都支援留言
+- 任何用戶都可以留言（用於跨用戶溝通）
+- 自己的留言可刪；管理員可刪除任何留言
+
+### 視圖
+- **月曆**：每日顯示前 5 筆，超過顯示「還有 N 則」
+- **週曆**（緊湊行事曆樣式）：7 欄，每日顯示完整列表
+- **列表**：搜尋、篩選分類／類型、多選複製到剪貼簿
+- 列表預設只顯示今日及未來，可切換顯示全部
+- 每月可匯出 Excel（包含小朋友紀錄與家長行程）
 
 ---
 
-## 🛠 技術架構
+## 🚀 用 Docker 一鍵啟動
 
-```
-┌──────────────────┐       ┌──────────────────┐       ┌──────────────────┐
-│   frontend       │       │   backend        │       │   postgres       │
-│   React + Vite   │ ──▶  │   Express + JWT  │ ──▶  │   PostgreSQL 16  │
-│   Tailwind       │       │   Prisma ORM     │       │                  │
-│   Nginx (port 80)│       │   (port 4000)    │       │   (port 5432)    │
-└──────────────────┘       └──────────────────┘       └──────────────────┘
-       ▲                            │
-       │ /api/* 反向代理 ──────────┘
-       │
-   user :8080
-```
-
-- **前端**：React 18、React Router、TailwindCSS、Lucide icons、ExcelJS、date-fns
-- **後端**：Node.js 20、Express、Prisma、JSON Web Token
-- **資料庫**：PostgreSQL 16（資料以 docker volume 持久化）
-- **部署**：docker-compose（三個 container：frontend / backend / postgres）
-
----
-
-## 🚀 快速開始
-
-### 1. 安裝需求
-- Docker 24+
-- Docker Compose v2（已內建於 Docker Desktop）
-
-### 2. 取得程式碼
 ```bash
-git clone <你的 git repo URL>
+git clone <repo-url>
 cd kids-tracker
-```
-
-### 3. 設定環境變數
-```bash
 cp .env.example .env
-# 開啟 .env 修改密碼
-nano .env
-```
+# 編輯 .env，至少修改 ADMIN_PASSWORD 與 JWT_SECRET
 
-`.env` 內容：
-```env
-DB_USER=kidsapp
-DB_PASSWORD=請改成強密碼
-DB_NAME=kidsdb
-
-# 登入此網頁使用的密碼
-APP_PASSWORD=請改成自己的密碼
-
-# JWT 密鑰，用於簽發登入 token（隨機字串即可）
-JWT_SECRET=請改成一段隨機亂碼
-
-# 對外網頁端口
-WEB_PORT=8080
-```
-
-⚠️ **首次部署前務必修改 `APP_PASSWORD`、`DB_PASSWORD`、`JWT_SECRET`**。
-
-### 4. 啟動
-```bash
 docker compose up -d --build
 ```
 
-第一次啟動會自動：
-1. 建立 PostgreSQL 容器並等待健康檢查
-2. 建立後端，並執行 `prisma db push` 自動建立資料表
-3. 建立並運行前端 nginx 容器
+開啟 [http://localhost:8080](http://localhost:8080)，使用 `.env` 中的 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 登入。
 
-### 5. 開啟瀏覽器
-```
-http://localhost:8080
-```
+### 首次登入後務必：
 
-輸入你在 `.env` 設定的 `APP_PASSWORD` 即可進入。
+1. 點 **「用戶管理」**修改 admin 密碼
+2. **新增其他家長帳號**
+3. 點 **「管理寶貝」**新增小朋友 Profile
 
 ---
 
-## 🧰 常用指令
+## 🔧 從 v1 升級
 
-```bash
-# 查看日誌
-docker compose logs -f
+> v1 使用「單一共用密碼」登入，v2 改為帳密登入。
 
-# 只看後端日誌
-docker compose logs -f backend
+### 舊資料庫已有資料
 
-# 停止
-docker compose down
+1. 備份 PostgreSQL 資料：
+   ```bash
+   docker compose exec postgres pg_dump -U kidsapp kidsdb > backup_v1.sql
+   ```
+2. 編輯 `.env`，新增 `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_DISPLAY_NAME`
+3. 拉取 v2 程式碼後重新建置：
+   ```bash
+   docker compose up -d --build
+   ```
+4. 系統首次啟動會：
+   - 自動加上 `User` / `ParentSchedule` / `Comment` 三張新表
+   - 既有 `Child` 與 `Record` 表保留所有資料
+   - 既有紀錄的「建立者」欄位為 NULL（顯示為「未知」）
+5. 用 admin 帳號登入後，即可在「用戶管理」新增其他家長帳號
 
-# 停止並清空資料庫（⚠️ 會刪除所有紀錄）
-docker compose down -v
-
-# 重建（程式碼有更新時）
-docker compose up -d --build
-```
-
----
-
-## 💾 備份與還原
-
-資料儲存於 docker volume `postgres_data`。
-
-### 備份
-```bash
-docker exec kids-tracker-db pg_dump -U kidsapp kidsdb > backup_$(date +%Y%m%d).sql
-```
-
-### 還原
-```bash
-cat backup_20260101.sql | docker exec -i kids-tracker-db psql -U kidsapp -d kidsdb
-```
+> ⚠️ 升級後舊的 `APP_PASSWORD` 不再有效，請使用新的 admin 帳密登入。
 
 ---
 
-## 🗂 專案結構
+## 🏗️ 架構
 
 ```
 kids-tracker/
-├── docker-compose.yml          # 三服務編排
-├── .env.example
-├── .gitignore
-├── README.md
-├── backend/
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── prisma/
-│   │   └── schema.prisma       # Child / Record 資料模型
+├── backend/             # Node.js + Express + Prisma + PostgreSQL
+│   ├── src/
+│   │   ├── index.js
+│   │   ├── lib/
+│   │   │   ├── prisma.js
+│   │   │   └── bootstrap.js   # 啟動時建立預設 admin
+│   │   ├── middleware/auth.js # JWT + requireAdmin
+│   │   └── routes/
+│   │       ├── auth.js              # /api/auth/login, /verify
+│   │       ├── users.js             # /api/users (admin only for write)
+│   │       ├── children.js          # /api/children
+│   │       ├── records.js           # /api/records (含留言計數)
+│   │       ├── parentSchedules.js   # /api/parent-schedules
+│   │       └── comments.js          # /api/.../comments + /api/comments/:id
+│   └── prisma/schema.prisma         # PostgreSQL schema
+├── frontend/            # React + Vite + Tailwind
 │   └── src/
-│       ├── index.js            # Express 入口
-│       ├── lib/prisma.js
-│       ├── middleware/auth.js  # JWT 驗證
-│       └── routes/
-│           ├── auth.js         # POST /api/auth/login
-│           ├── children.js     # CRUD /api/children
-│           └── records.js      # CRUD /api/records
-└── frontend/
-    ├── Dockerfile              # 多階段：build + nginx serve
-    ├── nginx.conf              # /api/* 反向代理至 backend
-    ├── package.json
-    ├── tailwind.config.js
-    ├── vite.config.js
-    ├── index.html
-    └── src/
-        ├── main.jsx
-        ├── App.jsx
-        ├── index.css           # Tailwind + 自訂主題
-        ├── lib/
-        │   ├── api.js          # axios + token 攔截器
-        │   └── categories.js
-        ├── pages/
-        │   ├── LoginPage.jsx
-        │   └── HomePage.jsx
-        └── components/
-            ├── ChildSelector.jsx
-            ├── ChildManagerModal.jsx
-            ├── RecordFormModal.jsx
-            ├── CalendarView.jsx     # 月曆 + Excel 匯出
-            ├── ListView.jsx         # 列表 + 多選複製
-            ├── ConfirmDialog.jsx    # 二次確認
-            └── Modal.jsx
+│       ├── App.jsx
+│       ├── lib/
+│       │   ├── api.js
+│       │   ├── categories.js
+│       │   ├── events.js            # 統一 record + schedule 為 event
+│       │   └── UserContext.jsx
+│       ├── pages/{LoginPage,HomePage}.jsx
+│       └── components/
+│           ├── ChildSelector.jsx        # 多選
+│           ├── ChildManagerModal.jsx
+│           ├── UserManagerModal.jsx     # admin 用戶管理
+│           ├── RecordFormModal.jsx      # 切換 record / schedule
+│           ├── RecordDetailModal.jsx    # 詳情 + 留言
+│           ├── CalendarView.jsx
+│           ├── WeekView.jsx             # 緊湊行事曆
+│           ├── ListView.jsx
+│           ├── ConfirmDialog.jsx
+│           └── Modal.jsx
+└── docker-compose.yml
 ```
 
 ---
 
-## 🔌 API 速查
-
-所有 `/api/children` 與 `/api/records` 路由皆需 `Authorization: Bearer <token>`。
-
-| Method | Path | 用途 |
-| --- | --- | --- |
-| `POST` | `/api/auth/login` | 用密碼換 token（30 天有效）|
-| `GET`  | `/api/auth/verify` | 驗證 token |
-| `GET`  | `/api/children` | 列出所有寶貝（含紀錄數）|
-| `POST` | `/api/children` | 新增寶貝 |
-| `PUT`  | `/api/children/:id` | 更新 |
-| `DELETE` | `/api/children/:id` | 刪除（連帶紀錄）|
-| `GET`  | `/api/records?childId=&from=&to=` | 列出紀錄 |
-| `POST` | `/api/records` | 新增紀錄 |
-| `PUT`  | `/api/records/:id` | 更新 |
-| `DELETE` | `/api/records/:id` | 刪除 |
-
----
-
-## 🛠 本地開發（不用 Docker）
-
-需要先準備一個 PostgreSQL 並設定環境變數。
+## 🛠️ 本機開發
 
 ```bash
 # 後端
 cd backend
 npm install
-DATABASE_URL="postgresql://user:pass@localhost:5432/kidsdb" \
-  APP_PASSWORD="kids1234" \
-  JWT_SECRET="dev-secret" \
-  npx prisma db push
-npm run dev   # → http://localhost:4000
+cp ../.env.example .env
+# 設定 DATABASE_URL=postgresql://...
+npx prisma db push
+npm run dev   # http://localhost:4000
 
 # 前端（另一個 terminal）
 cd frontend
 npm install
-npm run dev   # → http://localhost:5173（已設定 /api 代理至 4000）
+npm run dev   # http://localhost:5173（vite 預設代理 /api 到 4000）
 ```
+
+> 注意：本機開發若沒有 PostgreSQL，可暫時把 `backend/prisma/schema.prisma` 改成 SQLite：
+> ```
+> provider = "sqlite"
+> url      = "file:./dev.db"
+> ```
+> 上 production 時記得改回去（`schema.prisma.pgbak` 是 PostgreSQL 版本備份）。
 
 ---
 
-## 📤 發布到 GitHub
+## 🔐 安全建議
 
-```bash
-cd kids-tracker
-git init -b main
-git add .
-git commit -m "feat: initial commit – kids-tracker"
-git remote add origin git@github.com:<your-username>/kids-tracker.git
-git push -u origin main
-```
-
-`.gitignore` 已預設排除 `node_modules/`、`.env`、build 產物等。
+- `JWT_SECRET` 請改成隨機字串（生成範例：`openssl rand -hex 32`）
+- 預設 admin 密碼 `admin1234` 一定要改
+- 部署到網路上時建議搭配反向代理（Caddy / nginx）並啟用 HTTPS
+- 每個家長帳號設不同密碼，提升追蹤建立者／留言來源的可信度
 
 ---
 
-## 📜 License
+## 📜 授權
 
-MIT — 自由使用、修改、分享。
+MIT
 
-🌱 **記錄孩子的每一個可愛瞬間，從這個小日誌開始。**

@@ -3,12 +3,19 @@ import { prisma } from '../lib/prisma.js';
 
 const router = Router();
 
+const userSelect = { id: true, username: true, displayName: true, color: true, role: true };
+
 // 取得紀錄列表（可依小朋友、日期範圍過濾）
+// childId 可為 'all' / 單一 id / 用逗號分隔的多個 id
 router.get('/', async (req, res, next) => {
   try {
     const { childId, from, to } = req.query;
     const where = {};
-    if (childId && childId !== 'all') where.childId = childId;
+    if (childId && childId !== 'all') {
+      const ids = String(childId).split(',').map((s) => s.trim()).filter(Boolean);
+      if (ids.length === 1) where.childId = ids[0];
+      else if (ids.length > 1) where.childId = { in: ids };
+    }
     if (from || to) {
       where.occurredAt = {};
       if (from) where.occurredAt.gte = new Date(from);
@@ -19,6 +26,8 @@ router.get('/', async (req, res, next) => {
       orderBy: { occurredAt: 'desc' },
       include: {
         child: { select: { id: true, name: true, emoji: true, color: true } },
+        createdBy: { select: userSelect },
+        _count: { select: { comments: true } },
       },
     });
     res.json(records);
@@ -38,6 +47,7 @@ router.post('/', async (req, res, next) => {
     const record = await prisma.record.create({
       data: {
         childId,
+        createdById: req.user.userId,
         occurredAt: new Date(occurredAt),
         title: title.trim(),
         content: content || '',
@@ -45,6 +55,8 @@ router.post('/', async (req, res, next) => {
       },
       include: {
         child: { select: { id: true, name: true, emoji: true, color: true } },
+        createdBy: { select: userSelect },
+        _count: { select: { comments: true } },
       },
     });
     res.status(201).json(record);
@@ -57,7 +69,7 @@ router.post('/', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { occurredAt, title, content, category } = req.body || {};
+    const { occurredAt, title, content, category, childId } = req.body || {};
     const record = await prisma.record.update({
       where: { id },
       data: {
@@ -65,9 +77,12 @@ router.put('/:id', async (req, res, next) => {
         ...(title !== undefined && { title: title.trim() }),
         ...(content !== undefined && { content }),
         ...(category !== undefined && { category }),
+        ...(childId !== undefined && { childId }),
       },
       include: {
         child: { select: { id: true, name: true, emoji: true, color: true } },
+        createdBy: { select: userSelect },
+        _count: { select: { comments: true } },
       },
     });
     res.json(record);

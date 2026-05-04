@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Lock, Eye, EyeOff } from 'lucide-react';
+import { Lock, User as UserIcon, Eye, EyeOff } from 'lucide-react';
 import api from '../lib/api.js';
 
 export default function LoginPage({ onLogin }) {
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -13,9 +14,9 @@ export default function LoginPage({ onLogin }) {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/login', { password });
+      const { data } = await api.post('/auth/login', { username: username.trim(), password });
       localStorage.setItem('kt_token', data.token);
-      onLogin();
+      onLogin(data.user);
     } catch (err) {
       setError(err.response?.data?.error || '登入失敗，請再試一次');
     } finally {
@@ -35,6 +36,23 @@ export default function LoginPage({ onLogin }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-semibold mb-2 ml-2">
+              <UserIcon className="inline w-4 h-4 mr-1" />
+              帳號
+            </label>
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="input"
+              placeholder="例如：mom"
+              autoFocus
+              required
+              autoComplete="username"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold mb-2 ml-2">
               <Lock className="inline w-4 h-4 mr-1" />
               密碼
             </label>
@@ -45,8 +63,8 @@ export default function LoginPage({ onLogin }) {
                 onChange={(e) => setPassword(e.target.value)}
                 className="input pr-12"
                 placeholder="請輸入密碼"
-                autoFocus
                 required
+                autoComplete="current-password"
               />
               <button
                 type="button"
@@ -68,6 +86,10 @@ export default function LoginPage({ onLogin }) {
           <button type="submit" className="btn-primary w-full" disabled={loading}>
             {loading ? '正在進入...' : '進入日誌 ✨'}
           </button>
+
+          <div className="text-xs text-deepblue/50 text-center pt-2">
+            預設管理員：admin / admin1234（請於 .env 修改）
+          </div>
         </form>
       </div>
     </div>
