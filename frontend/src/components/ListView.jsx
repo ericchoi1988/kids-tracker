@@ -41,7 +41,7 @@ function buildPageList(current, total) {
   return result;
 }
 
-export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
+export default function ListView({ events, onSelectEvent, onEdit, onDelete, onDeleteMany }) {
   const [selected, setSelected] = useState(new Set());
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
@@ -208,7 +208,21 @@ export default function ListView({ events, onSelectEvent, onEdit, onDelete }) {
           className="btn-primary flex items-center gap-1.5"
           disabled={selected.size === 0}
         >
-          <Copy className="w-4 h-4" /> 複製到剪貼簿（{selected.size}）
+          <Copy className="w-4 h-4" /> 複製（{selected.size}）
+        </button>
+
+        {/* v2.4 刪除選取 */}
+        <button
+          onClick={() => {
+            if (selected.size === 0 || !onDeleteMany) return;
+            const target = filtered.filter((e) => selected.has(`${e.kind}:${e.id}`));
+            onDeleteMany(target, () => setSelected(new Set()));
+          }}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-coral text-white font-semibold shadow-pop hover:brightness-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
+          disabled={selected.size === 0 || !onDeleteMany}
+          title="刪除選取的紀錄/行程"
+        >
+          <Trash2 className="w-4 h-4" /> 刪除（{selected.size}）
         </button>
       </div>
 

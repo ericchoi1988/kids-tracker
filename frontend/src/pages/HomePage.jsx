@@ -157,6 +157,51 @@ export default function HomePage({ onLogout }) {
     setDefaultDate(null);
   }
 
+  // v2.4 批次刪除選取的紀錄/行程
+  function askDeleteMany(events, onDone) {
+    if (!events || events.length === 0) return;
+    const recordIds = events.filter((e) => e.kind === 'record').map((e) => e.id);
+    const scheduleIds = events.filter((e) => e.kind === 'schedule').map((e) => e.id);
+    const total = recordIds.length + scheduleIds.length;
+    const totalComments = events.reduce((s, e) => s + (e.commentsCount || 0), 0);
+
+    setConfirm({
+      title: `確定要刪除這 ${total} 筆資料嗎？`,
+      message: `包含 ${recordIds.length} 則紀錄 + ${scheduleIds.length} 個行程。${
+        totalComments > 0 ? `（連同 ${totalComments} 則留言一併刪除）` : ''
+      }刪除後無法還原。`,
+      confirmText: `刪除 ${total} 筆`,
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          const tasks = [];
+          if (recordIds.length > 0) {
+            tasks.push(api.post('/records/batch-delete', { ids: recordIds }));
+          }
+          if (scheduleIds.length > 0) {
+            tasks.push(api.post('/parent-schedules/batch-delete', { ids: scheduleIds }));
+          }
+          const results = await Promise.allSettled(tasks);
+          const failed = results.filter((r) => r.status === 'rejected');
+          if (recordIds.length > 0) {
+            await loadRecords();
+            await loadChildren(); // 更新寶貝紀錄數量
+          }
+          if (scheduleIds.length > 0) await loadSchedules();
+          if (failed.length > 0) {
+            const msg = failed[0].reason?.response?.data?.error || '部分資料刪除失敗';
+            alert(msg);
+          } else {
+            onDone?.();
+          }
+        } catch (err) {
+          alert(err.response?.data?.error || '刪除失敗');
+        }
+        setConfirm(null);
+      },
+    });
+  }
+
   function askDelete(ev) {
     const isRecord = ev.kind === 'record';
     const url = isRecord ? `/records/${ev.id}` : `/parent-schedules/${ev.id}`;
@@ -310,6 +355,7 @@ export default function HomePage({ onLogout }) {
             onSelectEvent={(ev) => setDetail(ev)}
             onEdit={openEditEvent}
             onDelete={askDelete}
+            onDeleteMany={askDeleteMany}
           />
         )}
       </main>

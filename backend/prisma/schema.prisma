@@ -40,7 +40,7 @@ model Record {
   createdById String?
   createdBy   User?    @relation("RecordCreator", fields: [createdById], references: [id], onDelete: SetNull)
   occurredAt  DateTime
-  endTime     String?  // optional HH:MM end time, e.g. "16:00"
+  endTime     String?
   title       String
   content     String   @default("")
   category    String   @default("活動")
@@ -58,7 +58,7 @@ model ParentSchedule {
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   occurredAt DateTime
-  endTime    String?  // optional HH:MM end time, e.g. "16:00"
+  endTime    String?
   title      String
   content    String   @default("")
   category   String   @default("家長行程")

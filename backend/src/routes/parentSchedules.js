@@ -1,27 +1,14 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { buildRepeatDates } from '../lib/repeat.js';
 
 const router = Router();
 
 const userSelect = { id: true, username: true, displayName: true, color: true, role: true };
-
-function buildRepeatDates(baseDate, repeatRule) {
-  const dates = [];
-  const d = new Date(baseDate);
-  const repeatCount = repeatRule === 'yearly' ? 5 : repeatRule === 'monthly' ? 12 : 52;
-  for (let i = 1; i <= repeatCount; i++) {
-    const next = new Date(d);
-    if (repeatRule === 'weekly') {
-      next.setDate(d.getDate() + 7 * i);
-    } else if (repeatRule === 'monthly') {
-      next.setMonth(d.getMonth() + i);
-    } else if (repeatRule === 'yearly') {
-      next.setFullYear(d.getFullYear() + i);
-    }
-    dates.push(next);
-  }
-  return dates;
-}
+const scheduleInclude = {
+  user: { select: userSelect },
+  _count: { select: { comments: true } },
+};
 
 router.get('/', async (req, res, next) => {
   try {
@@ -36,12 +23,36 @@ router.get('/', async (req, res, next) => {
     const list = await prisma.parentSchedule.findMany({
       where,
       orderBy: { occurredAt: 'asc' },
-      include: {
-        user: { select: userSelect },
-        _count: { select: { comments: true } },
-      },
+      include: scheduleInclude,
     });
     res.json(list);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 批次刪除（v2.4）
+// 必須在 /:id 之前；admin 可刪所有人，普通用戶只能刪自己的
+router.post('/batch-delete', async (req, res, next) => {
+  try {
+    const { ids } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: '請傳入要刪除的 id 陣列' });
+    }
+    const cleanIds = [...new Set(ids.filter((id) => typeof id === 'string' && id.trim()))];
+    if (cleanIds.length === 0) {
+      return res.status(400).json({ error: 'id 陣列為空或不合法' });
+    }
+    if (cleanIds.length > 500) {
+      return res.status(400).json({ error: '一次最多刪除 500 筆行程' });
+    }
+
+    const where = { id: { in: cleanIds } };
+    if (req.user.role !== 'admin') {
+      where.userId = req.user.userId; // 非 admin 只能刪自己的
+    }
+    const result = await prisma.parentSchedule.deleteMany({ where });
+    res.json({ deleted: result.count, requested: cleanIds.length });
   } catch (err) {
     next(err);
   }
@@ -53,6 +64,14 @@ router.post('/', async (req, res, next) => {
     if (!title || !title.trim()) return res.status(400).json({ error: '請輸入標題' });
     if (!occurredAt) return res.status(400).json({ error: '請選擇日期時間' });
 
+    const occurredDate = new Date(occurredAt);
+    if (Number.isNaN(occurredDate.getTime())) {
+      return res.status(400).json({ error: '日期時間格式不正確' });
+    }
+
+    const validRepeat =
+      repeatRule && ['weekly', 'monthly', 'yearly'].includes(repeatRule) ? repeatRule : null;
+
     const targetUserId = req.user.role === 'admin' && userId ? userId : req.user.userId;
 
     const baseData = {
@@ -63,23 +82,37 @@ router.post('/', async (req, res, next) => {
       endTime: endTime || null,
     };
 
-    const item = await prisma.parentSchedule.create({
-      data: { ...baseData, occurredAt: new Date(occurredAt) },
-      include: {
-        user: { select: userSelect },
-        _count: { select: { comments: true } },
-      },
-    });
-
-    if (repeatRule && ['weekly', 'monthly', 'yearly'].includes(repeatRule)) {
-      const dates = buildRepeatDates(new Date(occurredAt), repeatRule);
-      await prisma.parentSchedule.createMany({
-        data: dates.map((d) => ({ ...baseData, occurredAt: d })),
+    const item = await prisma.$transaction(async (tx) => {
+      const first = await tx.parentSchedule.create({
+        data: { ...baseData, occurredAt: occurredDate },
+        include: scheduleInclude,
       });
-    }
+
+      if (validRepeat) {
+        let repeatDates;
+        try {
+          repeatDates = buildRepeatDates(occurredDate, validRepeat);
+        } catch (err) {
+          throw new Error(`建立重複日期失敗：${err.message}`);
+        }
+        if (repeatDates.length > 0) {
+          await tx.parentSchedule.createMany({
+            data: repeatDates.map((d) => ({ ...baseData, occurredAt: d })),
+          });
+        }
+      }
+
+      return first;
+    });
 
     res.status(201).json(item);
   } catch (err) {
+    if (err.code === 'P2003') {
+      return res.status(400).json({ error: '指定的用戶不存在' });
+    }
+    if (err.message?.startsWith('建立重複日期失敗')) {
+      return res.status(400).json({ error: err.message });
+    }
     next(err);
   }
 });
@@ -102,10 +135,7 @@ router.put('/:id', async (req, res, next) => {
         ...(content !== undefined && { content }),
         ...(category !== undefined && { category }),
       },
-      include: {
-        user: { select: userSelect },
-        _count: { select: { comments: true } },
-      },
+      include: scheduleInclude,
     });
     res.json(item);
   } catch (err) {
